@@ -26,6 +26,7 @@ use ztaxi::{
     app::{P2PApp, P2PAppState},
     driver::{accept_pedestrian_ride_request, find_requests},
     pedestrian::{publish_request, PedestianRideRequest},
+    ride::{update_ride, RideEscrowStatus, RideInfo},
     veilid::app_config,
 };
 
@@ -65,6 +66,15 @@ struct AcceptedRideRequest {
     driver_route: Vec<u8>,
     pedestrian_route: Vec<u8>,
     driver_wallet: String,
+}
+
+#[derive(Deserialize)]
+struct UpdateRideRequest {
+    request_key: String,
+    message: String,
+    escrow_status: Option<RideEscrowStatus>,
+    my_route: Vec<u8>,
+    their_route: Vec<u8>,
 }
 
 #[derive(Deserialize)]
@@ -138,6 +148,38 @@ async fn accept_ride_request(
     }))
 }
 
+/// POST /requests/update: update ride status: escrow or send message
+async fn update_ride_info(
+    State(state): State<WebAppState>,
+    Json(body): Json<UpdateRideRequest>,
+) -> Result<Json<RideInfo>, ApiError> {
+    let pr = state.pr.lock().await;
+    let pedesrtian_ride_request = pr
+        .get(&body.request_key)
+        .ok_or((StatusCode::NOT_FOUND, "unknown request_key".to_string()))?;
+
+    let ride_info = RideInfo {
+        request_key: pedesrtian_ride_request.request_key.clone(),
+        pedestrian_route: body.their_route.clone(),
+        driver_route: body.my_route.clone(),
+        cell: pedesrtian_ride_request.cell,
+        price: pedesrtian_ride_request.max_price_cents,
+        // ride_escrow: todo!(),
+    };
+
+    update_ride(
+        &state.rc,
+        pedesrtian_ride_request.route_blob.clone(),
+        ride_info.clone(),
+        body.escrow_status,
+        Some(body.message),
+    )
+    .await
+    .map_err(internal)?;
+
+    Ok(Json(ride_info.clone()))
+}
+
 /// GET /requests?latitude=..&longitude=..: list ride requests near a location
 async fn list_requests(
     State(state): State<WebAppState>,
@@ -175,7 +217,7 @@ async fn ws_handler(
 }
 
 /// Actual websocket statemachine (one will be spawned per connection)
-async fn handle_socket(mut socket: WebSocket, who: SocketAddr, p2p_app_state: P2PAppState) {
+async fn handle_socket(mut socket: WebSocket, _who: SocketAddr, p2p_app_state: P2PAppState) {
     loop {
         tokio::select! {
             Ok(ride_request) = p2p_app_state.on_driver_ride_request.recv_async() => {
@@ -187,11 +229,9 @@ async fn handle_socket(mut socket: WebSocket, who: SocketAddr, p2p_app_state: P2
                     .send(axum::extract::ws::Message::Text(json.into()))
                     .await.unwrap();
             }
-            Ok(ride_response) = p2p_app_state.on_driver_ride_response.recv_async() => {
-
-                println!("got pedestrian response");
-
+            Ok(ride_response) = p2p_app_state.on_pedestrian_ride_response.recv_async() => {
                 let json = serde_json::to_string(&ride_response).unwrap();
+
                 socket
                     .send(axum::extract::ws::Message::Text(json.into()))
                     .await.unwrap();
@@ -228,6 +268,7 @@ async fn serve(state: WebAppState, addr: &str) -> anyhow::Result<()> {
     let app = Router::new()
         .route("/requests", get(list_requests).post(create_request))
         .route("/requests/accept", post(accept_ride_request))
+        .route("/ride/update", post(update_ride_info))
         .route("/ws", any(ws_handler))
         .with_state(state);
 

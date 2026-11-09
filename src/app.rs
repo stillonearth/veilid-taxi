@@ -8,21 +8,31 @@ use veilid_core::VeilidUpdate::Network;
 use veilid_core::{api_startup, VeilidAPI, VeilidConfig, VeilidUpdate};
 
 use crate::driver::DriverRideRequest;
-use crate::pedestrian::DriverRideResponse;
+use crate::pedestrian::PedestrianRideResponse;
+use crate::ride::RideInfoUpdate;
 use crate::veilid::{wait_for_attached, wait_for_network_start, wait_for_public_internet_ready};
 
 #[derive(Serialize, Deserialize)]
 pub enum P2PTaxiMessage {
     DriverRideRequest(DriverRideRequest),
-    DriverRideResponse(DriverRideResponse),
+    PedestrianRideResponse(PedestrianRideResponse),
+    RideInfoUpdate(RideInfoUpdate),
 }
 
 #[derive(Clone)]
 pub struct P2PAppState {
     pub on_driver_ride_request: Receiver<DriverRideRequest>,
     send_driver_ride_request: Sender<DriverRideRequest>,
-    pub on_driver_ride_response: Receiver<DriverRideResponse>,
-    send_driver_ride_response: Sender<DriverRideResponse>,
+    pub on_pedestrian_ride_response: Receiver<PedestrianRideResponse>,
+    send_pedestrian_ride_response: Sender<PedestrianRideResponse>,
+    pub on_ride_info_update: Receiver<RideInfoUpdate>,
+    send_ride_info_update: Sender<RideInfoUpdate>,
+}
+
+impl Default for P2PAppState {
+    fn default() -> Self {
+        Self::new()
+    }
 }
 
 impl P2PAppState {
@@ -32,16 +42,23 @@ impl P2PAppState {
             Receiver<DriverRideRequest>,
         ) = unbounded();
 
-        let (send_driver_ride_response, on_driver_ride_response): (
-            Sender<DriverRideResponse>,
-            Receiver<DriverRideResponse>,
+        let (send_pedestrian_ride_response, on_pedestrian_ride_response): (
+            Sender<PedestrianRideResponse>,
+            Receiver<PedestrianRideResponse>,
+        ) = unbounded();
+
+        let (send_ride_info_update, on_ride_info_update): (
+            Sender<RideInfoUpdate>,
+            Receiver<RideInfoUpdate>,
         ) = unbounded();
 
         P2PAppState {
             send_driver_ride_request,
             on_driver_ride_request,
-            send_driver_ride_response,
-            on_driver_ride_response,
+            send_pedestrian_ride_response,
+            on_pedestrian_ride_response,
+            send_ride_info_update,
+            on_ride_info_update,
         }
     }
 }
@@ -98,11 +115,11 @@ impl P2PApp {
         });
 
         let veilid_api = Box::pin(api_startup(update_callback, veilid_config)).await?;
-        return Ok(Self {
+        Ok(Self {
             on_veilid_update: veilid_update_receiver,
-            veilid_api: veilid_api,
+            veilid_api,
             app_state: P2PAppState::new(),
-        });
+        })
     }
 
     pub async fn network_loop(&mut self) -> Result<()> {
@@ -128,11 +145,18 @@ impl P2PApp {
                                 .send_async(driver_ride_request)
                                 .await;
                         }
-                        P2PTaxiMessage::DriverRideResponse(driver_ride_response) => {
+                        P2PTaxiMessage::PedestrianRideResponse(driver_ride_response) => {
                             let _ = self
                                 .app_state
-                                .send_driver_ride_response
+                                .send_pedestrian_ride_response
                                 .send_async(driver_ride_response)
+                                .await;
+                        }
+                        P2PTaxiMessage::RideInfoUpdate(ride_info_update) => {
+                            let _ = self
+                                .app_state
+                                .send_ride_info_update
+                                .send_async(ride_info_update)
                                 .await;
                         }
                     }

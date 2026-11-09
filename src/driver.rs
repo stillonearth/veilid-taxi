@@ -43,7 +43,7 @@ pub async fn find_requests(
     }
 
     for pointer in pointers.iter() {
-        let request_key = RecordKey::from(pointer.request_key.clone());
+        let request_key = pointer.request_key.clone();
         if let Ok((mut ride_request, route_blob)) =
             read_request_from_dht(rc, request_key.clone()).await
         {
