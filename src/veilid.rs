@@ -22,9 +22,12 @@ pub fn app_config(name: &str, exe_dir: Option<PathBuf>) -> VeilidConfig {
             .flatten()
             .unwrap_or(".".into())
     } else {
-        PathBuf::from("/home/cwiz")
+        exe_dir.unwrap()
     };
     let store_dir = exe_dir.join(".veilid").join(name);
+
+    println!("store dir {:?}", store_dir);
+
     let dir = store_dir
         .join("protected_store")
         .to_string_lossy()

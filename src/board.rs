@@ -68,5 +68,5 @@ pub async fn ensure_board(rc: &RoutingContext, kp: &KeyPair) -> Result<DHTRecord
 pub async fn open_board(rc: &RoutingContext, kp: &KeyPair) -> Result<DHTRecordDescriptor> {
     let schema = DHTSchema::dflt(BOARD_SLOTS)?;
     let key = rc.api().get_dht_record_key(schema, kp.key(), None).await?;
-    Ok(rc.open_dht_record(key, Some(kp.clone())).await?)
+    Ok(rc.open_dht_record(key, Some(kp.clone()), None).await?)
 }

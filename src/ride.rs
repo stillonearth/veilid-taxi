@@ -7,11 +7,9 @@ use crate::app::P2PTaxiMessage;
 #[derive(Serialize, Deserialize, Debug, Clone)]
 pub struct RideInfo {
     pub request_key: String,
-    pub pedestrian_route: Vec<u8>,
-    pub driver_route: Vec<u8>,
     pub cell: u64,
     pub price: u32,
-    // pub ride_escrow: RideEscrow,
+    pub ride_escrow: Option<RideEscrow>,
 }
 
 #[derive(Serialize, Deserialize, Debug, Clone, PartialEq, Eq)]

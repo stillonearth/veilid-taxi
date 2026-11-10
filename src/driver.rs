@@ -77,7 +77,7 @@ pub async fn read_request_from_dht(
     rc: &RoutingContext,
     request_key: RecordKey,
 ) -> Result<(PedestianRideRequest, Vec<u8>)> {
-    let _ = rc.open_dht_record(request_key.clone(), None).await?;
+    let _ = rc.open_dht_record(request_key.clone(), None, None).await?;
     let result = read_request_values(rc, &request_key).await;
     let _ = rc.close_dht_record(request_key).await;
     result

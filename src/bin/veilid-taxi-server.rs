@@ -1,4 +1,4 @@
-use std::{collections::HashMap, net::SocketAddr, sync::Arc};
+use std::{collections::HashMap, env::home_dir, net::SocketAddr, sync::Arc};
 
 use axum::{
     extract::{
@@ -15,7 +15,6 @@ use axum::{
     routing::{get, post},
     Json,
 };
-use axum_extra::{headers, TypedHeader};
 
 use clap::Parser;
 use serde::{Deserialize, Serialize};
@@ -26,7 +25,7 @@ use ztaxi::{
     app::{P2PApp, P2PAppState},
     driver::{accept_pedestrian_ride_request, find_requests},
     pedestrian::{publish_request, PedestianRideRequest},
-    ride::{update_ride, RideEscrowStatus, RideInfo},
+    ride::{update_ride, RideEscrow, RideEscrowStatus, RideInfo},
     veilid::app_config,
 };
 
@@ -71,10 +70,9 @@ struct AcceptedRideRequest {
 #[derive(Deserialize)]
 struct UpdateRideRequest {
     request_key: String,
-    message: String,
+    message: Option<String>,
     escrow_status: Option<RideEscrowStatus>,
-    my_route: Vec<u8>,
-    their_route: Vec<u8>,
+    ride_escrow: Option<RideEscrow>,
 }
 
 #[derive(Deserialize)]
@@ -160,11 +158,9 @@ async fn update_ride_info(
 
     let ride_info = RideInfo {
         request_key: pedesrtian_ride_request.request_key.clone(),
-        pedestrian_route: body.their_route.clone(),
-        driver_route: body.my_route.clone(),
         cell: pedesrtian_ride_request.cell,
         price: pedesrtian_ride_request.max_price_cents,
-        // ride_escrow: todo!(),
+        ride_escrow: body.ride_escrow,
     };
 
     update_ride(
@@ -172,7 +168,7 @@ async fn update_ride_info(
         pedesrtian_ride_request.route_blob.clone(),
         ride_info.clone(),
         body.escrow_status,
-        Some(body.message),
+        body.message,
     )
     .await
     .map_err(internal)?;
@@ -204,15 +200,8 @@ async fn list_requests(
 async fn ws_handler(
     State(state): State<WebAppState>,
     ws: WebSocketUpgrade,
-    user_agent: Option<TypedHeader<headers::UserAgent>>,
     ConnectInfo(addr): ConnectInfo<SocketAddr>,
 ) -> impl IntoResponse {
-    let user_agent = if let Some(TypedHeader(user_agent)) = user_agent {
-        user_agent.to_string()
-    } else {
-        String::from("Unknown browser")
-    };
-    println!("`{user_agent}` at {addr} connected.");
     ws.on_upgrade(move |socket| handle_socket(socket, addr, state.p2p_app_state))
 }
 
@@ -222,19 +211,31 @@ async fn handle_socket(mut socket: WebSocket, _who: SocketAddr, p2p_app_state: P
         tokio::select! {
             Ok(ride_request) = p2p_app_state.on_driver_ride_request.recv_async() => {
 
-                println!("got pedestrian request");
-
                 let json = serde_json::to_string(&ride_request).unwrap();
-                socket
+                if socket
                     .send(axum::extract::ws::Message::Text(json.into()))
-                    .await.unwrap();
+                    .await.is_err() {
+                        break;
+                    }
             }
             Ok(ride_response) = p2p_app_state.on_pedestrian_ride_response.recv_async() => {
                 let json = serde_json::to_string(&ride_response).unwrap();
 
-                socket
+                if socket
                     .send(axum::extract::ws::Message::Text(json.into()))
-                    .await.unwrap();
+                    .await.is_err() {
+                        break;
+                    }
+            }
+
+            Ok(ride_info) = p2p_app_state.on_ride_info_update.recv_async() => {
+                let json = serde_json::to_string(&ride_info).unwrap();
+
+                if socket
+                    .send(axum::extract::ws::Message::Text(json.into()))
+                    .await.is_err() {
+                        break;
+                    }
             }
         }
     }
@@ -243,7 +244,7 @@ async fn handle_socket(mut socket: WebSocket, _who: SocketAddr, p2p_app_state: P
 #[tokio::main]
 async fn main() -> anyhow::Result<()> {
     let args = Args::parse();
-    let config = app_config("veilid-taxi-cli", None);
+    let config = app_config("veilid-taxi-server", Some(home_dir().unwrap()));
 
     let mut app = P2PApp::new(config).await?;
     let app_state = app.app_state.clone();
