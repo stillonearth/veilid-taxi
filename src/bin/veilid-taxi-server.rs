@@ -173,6 +173,8 @@ async fn update_ride_info(
     .await
     .map_err(internal)?;
 
+    println!("success");
+
     Ok(Json(ride_info.clone()))
 }
 
