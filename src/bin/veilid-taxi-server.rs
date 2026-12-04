@@ -1,4 +1,5 @@
-use std::{collections::HashMap, env::home_dir, net::SocketAddr, sync::Arc};
+#[allow(recursion_depth_exceeding_limit)]
+use std::{collections::HashMap, env::home_dir, net::SocketAddr, sync::Arc, time::Duration};
 
 use axum::{
     extract::{
@@ -19,6 +20,7 @@ use axum::{
 use clap::Parser;
 use serde::{Deserialize, Serialize};
 use tokio::sync::Mutex;
+use tower_http::timeout::TimeoutLayer;
 use veilid_core::RoutingContext;
 
 use ztaxi::{
@@ -124,6 +126,7 @@ async fn accept_ride_request(
     Json(body): Json<AcceptRideRequest>,
 ) -> Result<Json<AcceptedRideRequest>, ApiError> {
     let pr = state.pr.lock().await;
+
     let pedesrtian_ride_request = pr
         .get(&body.request_key)
         .ok_or((StatusCode::NOT_FOUND, "unknown request_key".to_string()))?;
@@ -172,8 +175,6 @@ async fn update_ride_info(
     )
     .await
     .map_err(internal)?;
-
-    println!("success");
 
     Ok(Json(ride_info.clone()))
 }
@@ -268,10 +269,15 @@ async fn main() -> anyhow::Result<()> {
 }
 
 async fn serve(state: WebAppState, addr: &str) -> anyhow::Result<()> {
+    let default_timeout =
+        TimeoutLayer::with_status_code(StatusCode::REQUEST_TIMEOUT, Duration::from_secs(180));
+
     let app = Router::new()
         .route("/requests", get(list_requests).post(create_request))
         .route("/requests/accept", post(accept_ride_request))
+        .layer(default_timeout)
         .route("/ride/update", post(update_ride_info))
+        .layer(default_timeout)
         .route("/ws", any(ws_handler))
         .with_state(state);
 

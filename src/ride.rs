@@ -14,12 +14,9 @@ pub struct RideInfo {
 
 #[derive(Serialize, Deserialize, Debug, Clone, PartialEq, Eq)]
 pub struct RideEscrow {
-    pub contract_id: String,
-    pub token_contract_id: String,
-    pub passenger_wallet: String,
-    pub driver_wallet: String,
-    pub amount_stroops: String,
+    pub escrow_contract_id: String,
     pub tx_hash: String,
+    pub token_id: u32,
 }
 
 #[derive(Serialize, Deserialize, Debug, Clone, PartialEq, Eq)]
@@ -55,7 +52,7 @@ pub async fn update_ride(
     let message = P2PTaxiMessage::RideInfoUpdate(ride_info_update.clone());
     let serialized_message = serde_json::to_vec(&message)?;
 
-    rc.app_message(Target::RouteId(route_id), serialized_message)
+    rc.app_call(Target::RouteId(route_id), serialized_message)
         .await?;
 
     Ok(())

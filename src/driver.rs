@@ -124,7 +124,7 @@ pub async fn accept_pedestrian_ride_request(
     let message = P2PTaxiMessage::DriverRideRequest(driver_ride_request.clone());
     let serialized_message = serde_json::to_vec(&message)?;
 
-    rc.app_message(Target::RouteId(pedestrian_route_id), serialized_message)
+    rc.app_call(Target::RouteId(pedestrian_route_id), serialized_message)
         .await?;
 
     Ok(driver_ride_request)

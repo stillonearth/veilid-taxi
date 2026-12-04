@@ -133,9 +133,10 @@ impl P2PApp {
 
         match res {
             VeilidUpdate::Shutdown => return Ok(false),
-            VeilidUpdate::AppMessage(veilid_app_message) => {
+            VeilidUpdate::AppMessage(_veilid_app_message) => {}
+            VeilidUpdate::AppCall(veilid_app_call) => {
                 if let Ok(p2p_taxi_app_message) =
-                    serde_json::from_slice::<P2PTaxiMessage>(veilid_app_message.message())
+                    serde_json::from_slice::<P2PTaxiMessage>(veilid_app_call.message())
                 {
                     match p2p_taxi_app_message {
                         P2PTaxiMessage::DriverRideRequest(driver_ride_request) => {
@@ -145,13 +146,6 @@ impl P2PApp {
                                 .send_async(driver_ride_request)
                                 .await;
                         }
-                        P2PTaxiMessage::PedestrianRideResponse(driver_ride_response) => {
-                            let _ = self
-                                .app_state
-                                .send_pedestrian_ride_response
-                                .send_async(driver_ride_response)
-                                .await;
-                        }
                         P2PTaxiMessage::RideInfoUpdate(ride_info_update) => {
                             let _ = self
                                 .app_state
@@ -159,7 +153,19 @@ impl P2PApp {
                                 .send_async(ride_info_update)
                                 .await;
                         }
+                        P2PTaxiMessage::PedestrianRideResponse(driver_ride_response) => {
+                            let _ = self
+                                .app_state
+                                .send_pedestrian_ride_response
+                                .send_async(driver_ride_response)
+                                .await;
+                        }
                     }
+
+                    let _ = self
+                        .veilid_api
+                        .app_call_reply(veilid_app_call.id(), vec![])
+                        .await;
                 }
             }
             _ => (),
