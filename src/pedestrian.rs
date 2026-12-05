@@ -186,12 +186,8 @@ pub async fn respond_to_driver_ride_request(
     let message = P2PTaxiMessage::PedestrianRideResponse(driver_ride_response.clone());
     let serialized_message = serde_json::to_vec(&message)?;
 
-    println!("~~~ 0 ");
-
     rc.app_call(Target::RouteId(driver_route_id), serialized_message)
         .await?;
-
-    println!("~~~ 1");
 
     Ok(driver_ride_response)
 }
