@@ -127,14 +127,14 @@ async fn accept_ride_request(
 ) -> Result<Json<AcceptedRideRequest>, ApiError> {
     let pr = state.pr.lock().await;
 
-    let pedesrtian_ride_request = pr
+    let pedestrian_ride_request = pr
         .get(&body.request_key)
         .ok_or((StatusCode::NOT_FOUND, "unknown request_key".to_string()))?;
 
     let driver_ride_request = accept_pedestrian_ride_request(
         &state.rc,
-        pedesrtian_ride_request.route_blob.clone(),
-        pedesrtian_ride_request.clone(),
+        pedestrian_ride_request.route_blob.clone(),
+        pedestrian_ride_request.clone(),
         body.message,
         body.driver_wallet,
     )
@@ -142,8 +142,8 @@ async fn accept_ride_request(
     .map_err(internal)?;
 
     Ok(Json(AcceptedRideRequest {
-        request_key: pedesrtian_ride_request.request_key.clone(),
-        pedestrian_route: pedesrtian_ride_request.route_blob.clone(),
+        request_key: pedestrian_ride_request.request_key.clone(),
+        pedestrian_route: pedestrian_ride_request.route_blob.clone(),
         driver_route: driver_ride_request.driver_route.clone(),
         driver_wallet: driver_ride_request.driver_wallet.clone(),
     }))
