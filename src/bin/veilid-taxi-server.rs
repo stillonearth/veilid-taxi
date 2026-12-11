@@ -234,6 +234,8 @@ async fn handle_socket(mut socket: WebSocket, _who: SocketAddr, p2p_app_state: P
             Ok(ride_info) = p2p_app_state.on_ride_info_update.recv_async() => {
                 let json = serde_json::to_string(&ride_info).unwrap();
 
+                println!("json {}", json);
+
                 if socket
                     .send(axum::extract::ws::Message::Text(json.into()))
                     .await.is_err() {
